@@ -70,3 +70,5 @@ h2 { margin: 0; font-size: 24px; }
 .drop { animation: drip 1.6s ease-in infinite; }
 @keyframes drip { 0% { transform: translateY(-6px); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(36px); opacity: 0; } }
 @media (max-height: 560px) { .stage { max-height: 140px; } .key { height: 34px; } .screen.game { gap: 3px; } .logo { font-size: 40px; } .word { min-height: 40px; } }
+
+.wg { display: inline-flex; gap: 5px; white-space: nowrap; }

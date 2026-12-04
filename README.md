@@ -10,7 +10,7 @@ A hangman-style word game where every wrong letter melts the snowman. Six wrong 
 
 ## Modes
 
-- **vs bot**: pick a category (animals, food, countries, games, movie night, space and science, sports, everyday things, or a mixed bag) and the bot picks a word. Keep a win streak going. The bot avoids repeating words until a category runs out.
+- **vs bot**: pick a category (animals, food, countries, games, movie night, space and science, sports, everyday things, nature, jobs, or a mixed bag) and the bot picks a word. Keep a win streak going. The bot avoids repeating words until a category runs out.
 - **Pass and play**: Player 1 types a secret word or phrase (masked, with a peek toggle) and an optional clue, hands the device over, and Player 2 guesses. Roles swap each round and the score is tracked.
 - **Hint** reveals a letter that's in the word but costs a melt.
 - **Online rooms with friends** are not built yet. The menu shows the button greyed out.
@@ -31,7 +31,7 @@ On Git Bash for Windows, set `MSYS_NO_PATHCONV=1` before passing `BASE_PATH`, or
 
 ## How it works
 
-Vite and TypeScript with no runtime dependencies. `src/engine.ts` is the pure rule set (guessing, misses, hints, secret-word validation). `src/words.ts` holds about 330 words and phrases written for this game. The snowman is one SVG redrawn every frame from a handful of numbers that ease toward the current melt stage, so he visibly sags, loses his hat, arms and carrot, and ends in a puddle. All music and effects are synthesised with Web Audio (`src/audio.ts`); there are no audio files. `build/pwa-plugin.ts` writes a service worker that precaches every built file relative to its own scope, so the same build works at `/` or under a sub-path.
+Vite and TypeScript with no runtime dependencies. `src/engine.ts` is the pure rule set (guessing, misses, hints, secret-word validation). `src/words.ts` holds about 410 words across 10 categories and phrases written for this game. The snowman is one SVG redrawn every frame from a handful of numbers that ease toward the current melt stage, so he visibly sags, loses his hat, arms and carrot, and ends in a puddle. All music and effects are synthesised with Web Audio (`src/audio.ts`); there are no audio files. `build/pwa-plugin.ts` writes a service worker that precaches every built file relative to its own scope, so the same build works at `/` or under a sub-path.
 
 ## Verification
 

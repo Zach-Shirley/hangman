@@ -116,11 +116,14 @@ function startRound(word: string, label: string, clueText = '') {
 }
 function renderAll() {
   const w = $('word'); w.innerHTML = '';
+  let grp: HTMLElement | null = null;
   E.mask(g, E.isLost(g)).forEach((c, i) => {
+    if (c !== ' ' && !grp) { grp = document.createElement('span'); grp.className = 'wg'; w.appendChild(grp); }
     const s = document.createElement('span');
     s.className = 'slot' + (c === ' ' ? ' gap' : '') + (E.isLost(g) && !g.guessed.includes(g.word[i]) && c !== ' ' ? ' lost' : '');
     s.textContent = c === '_' ? '' : c === ' ' ? '' : c;
-    w.appendChild(s);
+    (c === ' ' ? w : grp!).appendChild(s);
+    if (c === ' ') grp = null;
   });
   document.querySelectorAll<HTMLElement>('.key').forEach(k => {
     const ch = k.dataset.k!, used = g.guessed.includes(ch);
