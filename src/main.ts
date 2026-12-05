@@ -7,6 +7,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const screens = ['menu', 'cats', 'setup', 'pass', 'game'];
 function go(name: string) {
   for (const s of screens) $('s-' + s).hidden = s !== name;
+  if (name !== 'game') stopSpeed();
   if (name === 'menu') refreshMenu();
 }
 
@@ -19,8 +20,16 @@ function refreshMenu() {
   $('music-btn').setAttribute('aria-pressed', String(p.music)); $('sfx-btn').setAttribute('aria-pressed', String(p.sfx));
   const db = $('m-daily'); db.textContent = dly.doneOn === dnum() ? (dly.won ? 'Daily word ✓' : 'Daily word (played)') : 'Daily word';
   $('daily-streak').textContent = dly.streak && dailyLive() ? 'Daily streak: ' + dly.streak + ' day' + (dly.streak > 1 ? 's' : '') : '';
+  $('hard-btn').setAttribute('aria-pressed', String(hard));
   $('records').innerHTML = stats.botPlayed ? `vs bot: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : 'No games yet. Pick a mode!';
 }
+
+// ---------- per-category wins, hard mode, speed best (extra keys; the old ones are untouched) ----------
+const readJson = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || 'null') } as T; } catch { return d; } };
+const catWins: Record<string, number> = readJson('hangman.catwins', {});
+const extra = readJson('hangman.extra', { hardWins: 0, speedBest: 0, speedRuns: 0 });
+const saveExtra = () => { localStorage.setItem('hangman.catwins', JSON.stringify(catWins)); localStorage.setItem('hangman.extra', JSON.stringify(extra)); };
+let hard = localStorage.getItem('hangman.hard') === '1';
 
 // ---------- snowman art (drawn for this game) ----------
 // Each wrong guess is a "stage". Parameters ease toward the stage target so the snowman visibly sags.
@@ -81,7 +90,7 @@ function setStage(n: number, instant = false) {
 }
 
 // ---------- game ----------
-type Mode = 'bot' | 'pass';
+type Mode = 'bot' | 'pass' | 'speed';
 let mode: Mode = 'bot';
 let g: E.Game = E.newGame('snowman');
 let catId = ALL_ID, clue = '';
@@ -119,8 +128,11 @@ for (const r of ROWS) {
 }
 kb.addEventListener('click', ev => { const k = (ev.target as HTMLElement).closest('.key') as HTMLElement | null; if (k) press(k.dataset.k!); });
 
+const hardNow = () => hard && mode === 'bot';
 function startRound(word: string, label: string, clueText = '') {
-  g = E.newGame(word); clue = clueText;
+  g = hardNow() ? E.newGame(word, E.HARD_MISS, true) : E.newGame(word, E.MAX_MISS, mode === 'speed');
+  clue = clueText;
+  ($('hint-btn').parentElement as HTMLElement).hidden = g.noHints;
   $('g-cat').textContent = label;
   go('game'); hide('end');
   setStage(0, true);
@@ -144,11 +156,61 @@ function renderAll() {
     (k as HTMLButtonElement).disabled = used || E.isOver(g);
   });
   const m = $('g-melt'); m.innerHTML = '';
-  for (let i = 0; i < E.MAX_MISS; i++) { const d = document.createElement('i'); if (i < g.miss) d.className = 'gone'; m.appendChild(d); }
-  $('g-info').textContent = (clue ? `Clue: ${clue} · ` : '') + `${E.MAX_MISS - g.miss} melts left`;
-  ($('hint-btn') as HTMLButtonElement).disabled = E.isOver(g) || g.miss >= E.MAX_MISS - 1;
+  for (let i = 0; i < g.max; i++) { const d = document.createElement('i'); if (i < g.miss) d.className = 'gone'; m.appendChild(d); }
+  infoText();
+  ($('hint-btn') as HTMLButtonElement).disabled = g.noHints || E.isOver(g) || g.miss >= g.max - 1;
 }
+function infoText() {
+  const melts = `${g.max - g.miss} melts left` + (g.max < E.MAX_MISS && mode === 'bot' ? ' · Hard' : '');
+  $('g-info').textContent = mode === 'speed' ? `⏱ ${speed.left}s · solved ${speed.score} · ${melts}` : (clue ? `Clue: ${clue} · ` : '') + melts;
+  $('g-info').classList.toggle('timer-low', mode === 'speed' && speed.left <= 10);
+}
+// ---------- win celebration ----------
+function burst(big = true) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'burst';
+  const n = big ? 38 : 16, marks = ['❄', '✦', '❅', '✧', '✶'];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 130, sp = document.createElement('span');
+    sp.textContent = marks[i % marks.length]; if (i % 5 === 3) sp.className = 'gold';
+    sp.style.cssText = `--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r - 30}px;--rot:${(Math.random() - .5) * 540}deg;--sz:${12 + Math.random() * 20}px;--dl:${Math.random() * .25}s`;
+    box.appendChild(sp);
+  }
+  $('stage').appendChild(box); setTimeout(() => box.remove(), 2000);
+}
+
+// ---------- speed round ----------
+const speed = { on: false, end: 0, left: 60, score: 0, tok: 0, timer: 0 };
+function stopSpeed() { speed.on = false; speed.tok++; clearInterval(speed.timer); }
+function startSpeed() {
+  stopSpeed(); mode = 'speed'; isDaily = false; streak = 0;
+  speed.on = true; speed.score = 0; speed.left = 60; speed.end = Date.now() + 60000;
+  nextSpeedWord();
+  speed.timer = window.setInterval(() => {
+    speed.left = Math.max(0, Math.ceil((speed.end - Date.now()) / 1000));
+    infoText(); if (speed.left <= 0) endSpeed();
+  }, 200);
+}
+function nextSpeedWord() { startRound(pickWord(ALL_ID), '⚡ Speed round'); }
+function speedAfter() {
+  const won = E.isWon(g), tok = speed.tok;
+  if (won) { speed.score++; A.sfx('win'); burst(false); } else A.sfx('lose');
+  renderAll();
+  setTimeout(() => { if (speed.on && tok === speed.tok) nextSpeedWord(); }, won ? 500 : 900);
+}
+function endSpeed() {
+  if (!speed.on) return;
+  stopSpeed(); infoText();
+  extra.speedRuns++; const best = speed.score > extra.speedBest; if (best) extra.speedBest = speed.score; saveExtra();
+  A.sfx(speed.score ? 'win' : 'lose');
+  $('end-title').textContent = "Time's up!";
+  $('end-text').textContent = `Score: ${speed.score} word${speed.score === 1 ? '' : 's'} saved` + (best && speed.score ? ' · new best!' : ` · best ${extra.speedBest}`);
+  $('end-word').textContent = ''; $('end-next').textContent = 'Go again';
+  show('end');
+}
+
 function press(ch: string) {
+  if (mode === 'speed' && !speed.on) return;
   const r = E.guess(g, ch);
   if (r === 'ignored') return;
   if (r === 'hit') {
@@ -156,16 +218,23 @@ function press(ch: string) {
     // pop the newly revealed slots
     renderAll();
     [...$('word').children].forEach((el, i) => { if (g.word[i] === ch) { el.classList.add('pop'); } });
-  } else { A.sfx('miss'); setStage(g.miss); renderAll(); if (g.miss >= 2) setTimeout(() => A.sfx('drip'), 350); }
-  if (E.isOver(g)) setTimeout(finish, E.isWon(g) ? 600 : 1100);
+  } else { A.sfx('miss'); setStage(E.stageFor(g)); renderAll(); if (g.miss >= 2) setTimeout(() => A.sfx('drip'), 350); }
+  if (E.isWon(g) && mode !== 'speed') burst();
+  if (E.isOver(g)) { if (mode === 'speed') speedAfter(); else setTimeout(finish, E.isWon(g) ? 600 : 1100); }
 }
 $('hint-btn').onclick = () => {
   unlockAudio();
   const l = E.hint(g); if (!l) return;
-  A.sfx('hint'); setStage(g.miss); renderAll();
+  A.sfx('hint'); setStage(E.stageFor(g)); renderAll();
   $('g-msg').textContent = `Hint: there's a "${l.toUpperCase()}" in there. It cost a melt.`;
   if (E.isOver(g)) setTimeout(finish, 600);
 };
+function renderStats() {
+  const rows = [['🎲 Mixed bag', catWins[ALL_ID] || 0], ...CATEGORIES.map(c => [`${c.icon} ${c.name}`, catWins[c.id] || 0]), ['📅 Daily word', catWins.daily || 0]];
+  const row = (a: string, b: string | number) => `<div class="sr"><span>${a}</span><b>${b}</b></div>`;
+  $('stats-body').innerHTML = '<h3>Overall</h3>' + row('vs bot saved / played', `${stats.botWon} / ${stats.botPlayed}`) + row('Best streak', stats.bestStreak) + row('Hard mode wins', extra.hardWins) + row('Speed round best', extra.speedBest)
+    + '<h3>Wins by category</h3>' + rows.map(r => row(String(r[0]), r[1])).join('');
+}
 
 function finish() {
   const won = E.isWon(g);
@@ -179,7 +248,7 @@ function finish() {
   let title = '', text = '';
   if (mode === 'bot') {
     stats.botPlayed++;
-    if (won) { stats.botWon++; streak++; stats.bestStreak = Math.max(stats.bestStreak, streak); title = 'Saved!'; text = `${g.miss} melt${g.miss === 1 ? '' : 's'} · streak ${streak}${streak === stats.bestStreak && streak > 1 ? ' (your best!)' : ''}`; }
+    if (won) { const k = isDaily ? 'daily' : catId; catWins[k] = (catWins[k] || 0) + 1; if (hardNow()) extra.hardWins++; saveExtra(); stats.botWon++; streak++; stats.bestStreak = Math.max(stats.bestStreak, streak); title = 'Saved!'; text = `${g.miss} melt${g.miss === 1 ? '' : 's'} · streak ${streak}${streak === stats.bestStreak && streak > 1 ? ' (your best!)' : ''}`; }
     else { streak = 0; title = 'Puddle.'; text = 'The snowman melted. The word was:'; }
     saveStats();
     $('end-next').textContent = isDaily ? 'Play a random word' : 'Next word';
@@ -197,7 +266,7 @@ function finish() {
 }
 $('end-next').onclick = () => {
   hide('end');
-  if (mode === 'bot') { isDaily = false; nextBot(); } else { pass.setter = 3 - pass.setter; openSetup(); }
+  if (mode === 'speed') startSpeed(); else if (mode === 'bot') { isDaily = false; nextBot(); } else { pass.setter = 3 - pass.setter; openSetup(); }
 };
 $('end-menu').onclick = () => { hide('end'); go('menu'); };
 
@@ -218,6 +287,10 @@ $('m-bot').onclick = () => {
   CATEGORIES.forEach(c => mk(c.id, c.icon, c.name, c.words.length));
   go('cats');
 };
+$('m-speed').onclick = () => { unlockAudio(); A.sfx('click'); startSpeed(); };
+$('m-stats').onclick = () => { A.sfx('click'); renderStats(); show('stats'); ($('stats-close') as HTMLElement).focus(); };
+$('stats-close').onclick = () => hide('stats');
+$('hard-btn').onclick = () => { hard = !hard; localStorage.setItem('hangman.hard', hard ? '1' : '0'); refreshMenu(); };
 $('m-daily').onclick = () => {
   unlockAudio(); A.sfx('click'); mode = 'bot'; isDaily = true; streak = 0;
   startRound(dailyWord(), '📅 Daily word');
@@ -257,8 +330,8 @@ function unlockAudio() { if (audioOn) return; audioOn = true; A.unlock(); }
 window.addEventListener('pointerdown', unlockAudio, { once: true });
 window.addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (ev.key === 'Escape') { if (!$('how').hidden) hide('how'); else if (!$('end').hidden) { hide('end'); go('menu'); } else go($('s-menu').hidden ? 'menu' : 'menu'); return; }
-  if ($('s-game').hidden || !$('end').hidden || !$('how').hidden) return;
+  if (ev.key === 'Escape') { if (!$('how').hidden) hide('how'); else if (!$('stats').hidden) hide('stats'); else if (!$('end').hidden) { hide('end'); go('menu'); } else go($('s-menu').hidden ? 'menu' : 'menu'); return; }
+  if ($('s-game').hidden || !$('end').hidden || !$('how').hidden || !$('stats').hidden) return;
   if (/^[a-zA-Z]$/.test(ev.key)) { unlockAudio(); press(ev.key); }
 });
 

@@ -72,3 +72,19 @@ h2 { margin: 0; font-size: 24px; }
 @media (max-height: 560px) { .stage { max-height: 140px; } .key { height: 34px; } .screen.game { gap: 3px; } .logo { font-size: 40px; } .word { min-height: 40px; } }
 
 .wg { display: inline-flex; gap: 5px; white-space: nowrap; }
+
+.seg.wrap { flex-wrap: wrap; }
+.chip { min-height: 40px; }
+.screen { overflow-y: auto; overflow-x: hidden; }
+.screen > :first-child { margin-top: auto; } .screen > :last-child { margin-bottom: auto; }
+.screen.game { overflow: hidden; } .screen.game > :first-child { margin-top: 0; }
+.stats-body { display: grid; gap: 6px; text-align: left; font-size: 14.5px; max-height: 52vh; overflow: auto; }
+.stats-body .sr { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; border-radius: 14px; background: rgba(127,196,255,.08); color: #cfdcf5; }
+.stats-body .sr b { color: var(--ice2); }
+.stats-body h3 { margin: 8px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.burst { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.burst span { position: absolute; left: 50%; top: 52%; font-size: var(--sz, 20px); color: #fff; text-shadow: 0 0 10px #7fc4ff, 0 0 20px #bfe3ff; opacity: 0; animation: burst 1.5s cubic-bezier(.15,.7,.3,1) var(--dl, 0s) forwards; }
+.burst span.gold { color: #ffe7a8; text-shadow: 0 0 10px #ffb36b; }
+@keyframes burst { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(0); } 12% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--rot)); } }
+@media (prefers-reduced-motion: reduce) { .burst { display: none; } }
+.timer-low { color: var(--bad); }

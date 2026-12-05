@@ -39,3 +39,27 @@ describe('word lists', () => {
     }
   });
 });
+
+describe('hard mode', () => {
+  it('defaults to 6 melts with hints allowed', () => {
+    const g = E.newGame('cat');
+    expect(g.max).toBe(6); expect(E.stageFor(g)).toBe(0);
+    for (const c of 'zxqjk') E.guess(g, c);
+    expect(E.isLost(g)).toBe(false);
+    E.guess(g, 'w'); expect(E.isLost(g)).toBe(true);
+  });
+  it('loses at 4 melts and maps onto the 7 snowman stages', () => {
+    const g = E.newGame('cat', E.HARD_MISS, true);
+    const stages: number[] = [];
+    for (const c of 'zxqj') { E.guess(g, c); stages.push(E.stageFor(g)); }
+    expect(E.isLost(g)).toBe(true); expect(stages[3]).toBe(6);
+    expect(stages).toEqual([...stages].sort((a, b) => a - b));
+    expect(E.guess(g, 'c')).toBe('ignored');
+  });
+  it('gives no hints in hard mode and keeps the last melt safe otherwise', () => {
+    expect(E.hint(E.newGame('cat', 4, true))).toBeNull();
+    const g = E.newGame('cat', 4); g.miss = 3;
+    expect(E.hint(g)).toBeNull();
+    expect(E.hint(E.newGame('cat'))).not.toBeNull();
+  });
+});
