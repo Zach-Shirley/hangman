@@ -17,6 +17,8 @@ const saveStats = () => localStorage.setItem('hangman.stats', JSON.stringify(sta
 function refreshMenu() {
   const p = A.getPrefs();
   $('music-btn').setAttribute('aria-pressed', String(p.music)); $('sfx-btn').setAttribute('aria-pressed', String(p.sfx));
+  const db = $('m-daily'); db.textContent = dly.doneOn === dnum() ? (dly.won ? 'Daily word ✓' : 'Daily word (played)') : 'Daily word';
+  $('daily-streak').textContent = dly.streak && dailyLive() ? 'Daily streak: ' + dly.streak + ' day' + (dly.streak > 1 ? 's' : '') : '';
   $('records').innerHTML = stats.botPlayed ? `vs bot: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : 'No games yet. Pick a mode!';
 }
 
@@ -97,6 +99,17 @@ function pickWord(c: string): string {
   return w;
 }
 
+// ---------- daily word ----------
+const dnum = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+interface Daily { last: number; streak: number; doneOn: number; won: boolean }
+const dly: Daily = { last: 0, streak: 0, doneOn: -1, won: false, ...JSON.parse(localStorage.getItem('hangman.daily') || '{}') };
+let isDaily = false;
+function dailyWord(): string {
+  const pool = CATEGORIES.flatMap(x => x.words); let h = 2166136261 ^ dnum();
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519);
+  return pool[(h >>> 0) % pool.length];
+}
+const dailyLive = () => dly.last === dnum() || dly.last === dnum() - 1;
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const kb = $('kb');
 for (const r of ROWS) {
@@ -156,6 +169,11 @@ $('hint-btn').onclick = () => {
 
 function finish() {
   const won = E.isWon(g);
+  if (isDaily && mode === 'bot' && dly.doneOn !== dnum()) {
+    dly.doneOn = dnum(); dly.won = won;
+    if (won) { dly.streak = dly.last === dnum() - 1 ? dly.streak + 1 : 1; dly.last = dnum(); } else dly.streak = 0;
+    localStorage.setItem('hangman.daily', JSON.stringify(dly));
+  }
   A.sfx(won ? 'win' : 'lose');
   renderAll();
   let title = '', text = '';
@@ -164,7 +182,7 @@ function finish() {
     if (won) { stats.botWon++; streak++; stats.bestStreak = Math.max(stats.bestStreak, streak); title = 'Saved!'; text = `${g.miss} melt${g.miss === 1 ? '' : 's'} · streak ${streak}${streak === stats.bestStreak && streak > 1 ? ' (your best!)' : ''}`; }
     else { streak = 0; title = 'Puddle.'; text = 'The snowman melted. The word was:'; }
     saveStats();
-    $('end-next').textContent = 'Next word';
+    $('end-next').textContent = isDaily ? 'Play a random word' : 'Next word';
   } else {
     stats.passPlayed++; saveStats();
     const guesser = 3 - pass.setter;
@@ -179,7 +197,7 @@ function finish() {
 }
 $('end-next').onclick = () => {
   hide('end');
-  if (mode === 'bot') nextBot(); else { pass.setter = 3 - pass.setter; openSetup(); }
+  if (mode === 'bot') { isDaily = false; nextBot(); } else { pass.setter = 3 - pass.setter; openSetup(); }
 };
 $('end-menu').onclick = () => { hide('end'); go('menu'); };
 
@@ -189,7 +207,7 @@ function nextBot() {
   startRound(pickWord(catId), c ? `${c.icon} ${c.name}` : '🎲 Mixed bag');
 }
 $('m-bot').onclick = () => {
-  unlockAudio(); A.sfx('click'); mode = 'bot';
+  unlockAudio(); A.sfx('click'); mode = 'bot'; isDaily = false;
   const box = $('cats'); box.innerHTML = '';
   const mk = (id: string, icon: string, name: string, n: number) => {
     const b = document.createElement('button'); b.className = 'cat-btn'; b.type = 'button'; b.dataset.cat = id;
@@ -199,6 +217,10 @@ $('m-bot').onclick = () => {
   mk(ALL_ID, '🎲', 'Mixed bag', CATEGORIES.reduce((a, c) => a + c.words.length, 0));
   CATEGORIES.forEach(c => mk(c.id, c.icon, c.name, c.words.length));
   go('cats');
+};
+$('m-daily').onclick = () => {
+  unlockAudio(); A.sfx('click'); mode = 'bot'; isDaily = true; streak = 0;
+  startRound(dailyWord(), '📅 Daily word');
 };
 $('m-pass').onclick = () => { unlockAudio(); A.sfx('click'); mode = 'pass'; pass.setter = 1; pass.scores = [0, 0]; openSetup(); };
 $('m-how').onclick = () => { A.sfx('click'); show('how'); };

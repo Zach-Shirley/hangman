@@ -46,3 +46,7 @@ Vite and TypeScript with no runtime dependencies. `src/engine.ts` is the pure ru
 - Stats and the win streak live in this device's localStorage.
 
 All rights reserved; source is public to read.
+
+## New in this version
+
+Daily word (same word for everyone each day, with a streak) and five new categories: Music, Ocean, Myths and legends, Tech and inventions, Sayings.
