@@ -159,6 +159,30 @@ function renderAll() {
   for (let i = 0; i < g.max; i++) { const d = document.createElement('i'); if (i < g.miss) d.className = 'gone'; m.appendChild(d); }
   infoText();
   ($('hint-btn') as HTMLButtonElement).disabled = g.noHints || E.isOver(g) || g.miss >= g.max - 1;
+  saveRound();
+}
+// ---------- the round in progress survives a reload (bot and daily games) ----------
+interface Round { g: E.Game; catId: string; isDaily: boolean; streak: number; day: number; label: string }
+function saveRound() {
+  if (mode !== 'bot') return;
+  if (E.isOver(g)) { localStorage.removeItem('hangman.round'); return; }
+  const r: Round = { g, catId, isDaily, streak, day: dnum(), label: $('g-cat').textContent || '' };
+  localStorage.setItem('hangman.round', JSON.stringify(r));
+}
+function savedRound(): Round | null {
+  try {
+    const r = JSON.parse(localStorage.getItem('hangman.round') || 'null') as Round | null;
+    return r && r.g?.word && Array.isArray(r.g.guessed) && (!r.isDaily || r.day === dnum()) ? r : null;
+  } catch { return null; }
+}
+function resumeRound(r: Round) {
+  mode = 'bot'; catId = r.catId; isDaily = r.isDaily; streak = r.streak; g = r.g; clue = '';
+  ($('hint-btn').parentElement as HTMLElement).hidden = g.noHints;
+  $('g-cat').textContent = r.label;
+  go('game'); hide('end');
+  setStage(E.stageFor(g), true);
+  renderAll();
+  $('g-msg').textContent = '';
 }
 function infoText() {
   const melts = `${g.max - g.miss} melts left` + (g.max < E.MAX_MISS && mode === 'bot' ? ' · Hard' : '');
@@ -292,7 +316,10 @@ $('m-stats').onclick = () => { A.sfx('click'); renderStats(); show('stats'); ($(
 $('stats-close').onclick = () => hide('stats');
 $('hard-btn').onclick = () => { hard = !hard; localStorage.setItem('hangman.hard', hard ? '1' : '0'); refreshMenu(); };
 $('m-daily').onclick = () => {
-  unlockAudio(); A.sfx('click'); mode = 'bot'; isDaily = true; streak = 0;
+  unlockAudio(); A.sfx('click');
+  const r = savedRound();
+  if (r?.isDaily) { resumeRound(r); return; }
+  mode = 'bot'; isDaily = true; streak = 0;
   startRound(dailyWord(), '📅 Daily word');
 };
 $('m-pass').onclick = () => { unlockAudio(); A.sfx('click'); mode = 'pass'; pass.setter = 1; pass.scores = [0, 0]; openSetup(); };
@@ -337,6 +364,7 @@ window.addEventListener('keydown', ev => {
 
 // ---------- boot ----------
 go('menu'); setStage(0, true);
+{ const r = savedRound(); if (r) resumeRound(r); }
 (window as unknown as Record<string, unknown>).__hm = { get game() { return g; }, peek: () => g.word, press, E };
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));

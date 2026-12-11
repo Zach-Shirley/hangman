@@ -88,3 +88,20 @@ h2 { margin: 0; font-size: 24px; }
 @keyframes burst { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(0); } 12% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--rot)); } }
 @media (prefers-reduced-motion: reduce) { .burst { display: none; } }
 .timer-low { color: var(--bad); }
+
+.acts[hidden] { display: none; }
+.btn.small { min-height: 44px; }
+.chip { min-height: 44px; }
+/* phone keyboard: use the full width so each key is as wide as it can be */
+@media (max-width: 480px) {
+  #app { padding-left: 6px; padding-right: 6px; }
+  .kb { gap: 7px; }
+  .row { gap: 4px; }
+  .key { height: clamp(44px, 7.2vh, 56px); padding: 0; }
+}
+@media (max-height: 580px) { .key { height: 40px; } .chip { min-height: 40px; } }
+/* the result sits at the bottom so the saved snowman (or the puddle) stays visible above it */
+#end { align-items: end; background: linear-gradient(180deg, rgba(2, 6, 18, .08) 30%, rgba(2, 6, 18, .82) 75%); backdrop-filter: none; }
+#end .panel { animation: rise .28s ease-out; }
+@keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #end .panel { animation: none; } }

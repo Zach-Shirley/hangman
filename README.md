@@ -50,3 +50,7 @@ All rights reserved; source is public to read.
 ## New in this version
 
 Daily word (same word for everyone each day, with a streak) and five new categories: Music, Ocean, Myths and legends, Tech and inventions, Sayings.
+
+## Speed round, Hard mode and stats
+
+Speed round gives 60 seconds of words; Hard mode gives four melts and no hints; Stats shows wins by category. A game in progress is restored after a reload.
