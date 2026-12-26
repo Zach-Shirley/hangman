@@ -1,8 +1,10 @@
 // All sound is synthesised with Web Audio: no audio files.
 // Music: a slow, warm "late night card table" loop (soft electric-piano chords, a sparse melody, brushed pulse), written for this game.
+import { getItem, setItem } from './save';
+
 let ctx: AudioContext | null = null;
 let master: GainNode, sfxBus: GainNode, musicBus: GainNode;
-const prefs = { music: localStorage.getItem('hangman.music') !== '0', sfx: localStorage.getItem('hangman.sfx') !== '0' };
+const prefs = { music: getItem('hangman.music') !== '0', sfx: getItem('hangman.sfx') !== '0' };
 
 function ensure(): AudioContext | null {
   if (ctx) return ctx;
@@ -16,8 +18,8 @@ function ensure(): AudioContext | null {
 }
 export function unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); if (c && !timer) startMusic(); }
 export const getPrefs = () => ({ ...prefs });
-export function setMusic(on: boolean) { prefs.music = on; localStorage.setItem('hangman.music', on ? '1' : '0'); if (ctx) musicBus.gain.setTargetAtTime(on ? 0.3 : 0, ctx.currentTime, 0.1); }
-export function setSfx(on: boolean) { prefs.sfx = on; localStorage.setItem('hangman.sfx', on ? '1' : '0'); if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05); }
+export function setMusic(on: boolean) { prefs.music = on; setItem('hangman.music', on ? '1' : '0'); if (ctx) musicBus.gain.setTargetAtTime(on ? 0.3 : 0, ctx.currentTime, 0.1); }
+export function setSfx(on: boolean) { prefs.sfx = on; setItem('hangman.sfx', on ? '1' : '0'); if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05); }
 
 let noiseBuf: AudioBuffer | null = null;
 function noise(c: AudioContext) {

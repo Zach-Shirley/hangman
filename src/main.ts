@@ -2,6 +2,7 @@ import './style.css';
 import * as E from './engine';
 import { CATEGORIES, ALL_ID } from './words';
 import * as A from './audio';
+import * as S from './save';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const screens = ['menu', 'cats', 'setup', 'pass', 'game'];
@@ -13,8 +14,8 @@ function go(name: string) {
 
 // ---------- stats ----------
 interface Stats { botPlayed: number; botWon: number; bestStreak: number; passPlayed: number }
-const stats: Stats = { botPlayed: 0, botWon: 0, bestStreak: 0, passPlayed: 0, ...JSON.parse(localStorage.getItem('hangman.stats') || '{}') };
-const saveStats = () => localStorage.setItem('hangman.stats', JSON.stringify(stats));
+const stats: Stats = S.readJson('hangman.stats', { botPlayed: 0, botWon: 0, bestStreak: 0, passPlayed: 0 });
+const saveStats = () => S.setItem('hangman.stats', JSON.stringify(stats));
 function refreshMenu() {
   const p = A.getPrefs();
   $('music-btn').setAttribute('aria-pressed', String(p.music)); $('sfx-btn').setAttribute('aria-pressed', String(p.sfx));
@@ -25,11 +26,10 @@ function refreshMenu() {
 }
 
 // ---------- per-category wins, hard mode, speed best (extra keys; the old ones are untouched) ----------
-const readJson = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || 'null') } as T; } catch { return d; } };
-const catWins: Record<string, number> = readJson('hangman.catwins', {});
-const extra = readJson('hangman.extra', { hardWins: 0, speedBest: 0, speedRuns: 0 });
-const saveExtra = () => { localStorage.setItem('hangman.catwins', JSON.stringify(catWins)); localStorage.setItem('hangman.extra', JSON.stringify(extra)); };
-let hard = localStorage.getItem('hangman.hard') === '1';
+const catWins: Record<string, number> = S.readJson('hangman.catwins', {});
+const extra = S.readJson('hangman.extra', { hardWins: 0, speedBest: 0, speedRuns: 0 });
+const saveExtra = () => { S.setItem('hangman.catwins', JSON.stringify(catWins)); S.setItem('hangman.extra', JSON.stringify(extra)); };
+let hard = S.getItem('hangman.hard') === '1';
 
 // ---------- snowman art (drawn for this game) ----------
 // Each wrong guess is a "stage". Parameters ease toward the stage target so the snowman visibly sags.
@@ -100,21 +100,21 @@ const recentKey = (c: string) => `hangman.seen.${c}`;
 
 function pickWord(c: string): string {
   const pool = c === ALL_ID ? CATEGORIES.flatMap(x => x.words) : CATEGORIES.find(x => x.id === c)!.words;
-  let seen: string[] = JSON.parse(localStorage.getItem(recentKey(c)) || '[]');
+  let seen: string[] = [];
+  try { seen = JSON.parse(S.getItem(recentKey(c)) || '[]'); } catch { /* start the list again */ }
   let fresh = pool.filter(w => !seen.includes(w));
   if (!fresh.length) { seen = []; fresh = pool; }
   const w = fresh[Math.floor(Math.random() * fresh.length)];
-  localStorage.setItem(recentKey(c), JSON.stringify([...seen, w]));
+  S.setItem(recentKey(c), JSON.stringify([...seen, w]));
   return w;
 }
 
 // ---------- daily word ----------
 const dnum = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-interface Daily { last: number; streak: number; doneOn: number; won: boolean }
-const dly: Daily = { last: 0, streak: 0, doneOn: -1, won: false, ...JSON.parse(localStorage.getItem('hangman.daily') || '{}') };
-let isDaily = false;
+const dly: S.Daily = S.readJson('hangman.daily', { last: 0, streak: 0, doneOn: -1, won: false });
+let isDaily = false, day = 0; // day: when this daily was started, which may be before midnight
 function dailyWord(): string {
-  const pool = CATEGORIES.flatMap(x => x.words); let h = 2166136261 ^ dnum();
+  const pool = CATEGORIES.flatMap(x => x.words); let h = 2166136261 ^ day;
   h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519);
   return pool[(h >>> 0) % pool.length];
 }
@@ -162,21 +162,11 @@ function renderAll() {
   saveRound();
 }
 // ---------- the round in progress survives a reload (bot and daily games) ----------
-interface Round { g: E.Game; catId: string; isDaily: boolean; streak: number; day: number; label: string }
 function saveRound() {
-  if (mode !== 'bot') return;
-  if (E.isOver(g)) { localStorage.removeItem('hangman.round'); return; }
-  const r: Round = { g, catId, isDaily, streak, day: dnum(), label: $('g-cat').textContent || '' };
-  localStorage.setItem('hangman.round', JSON.stringify(r));
+  if (mode === 'bot') S.saveRound({ g, catId, isDaily, streak, day, label: $('g-cat').textContent || '' }, E.isOver(g));
 }
-function savedRound(): Round | null {
-  try {
-    const r = JSON.parse(localStorage.getItem('hangman.round') || 'null') as Round | null;
-    return r && r.g?.word && Array.isArray(r.g.guessed) && (!r.isDaily || r.day === dnum()) ? r : null;
-  } catch { return null; }
-}
-function resumeRound(r: Round) {
-  mode = 'bot'; catId = r.catId; isDaily = r.isDaily; streak = r.streak; g = r.g; clue = '';
+function resumeRound(r: S.Round) {
+  mode = 'bot'; catId = r.catId; isDaily = r.isDaily; day = r.day; streak = r.streak; g = r.g; clue = '';
   ($('hint-btn').parentElement as HTMLElement).hidden = g.noHints;
   $('g-cat').textContent = r.label;
   go('game'); hide('end');
@@ -244,14 +234,14 @@ function press(ch: string) {
     [...$('word').children].forEach((el, i) => { if (g.word[i] === ch) { el.classList.add('pop'); } });
   } else { A.sfx('miss'); setStage(E.stageFor(g)); renderAll(); if (g.miss >= 2) setTimeout(() => A.sfx('drip'), 350); }
   if (E.isWon(g) && mode !== 'speed') burst();
-  if (E.isOver(g)) { if (mode === 'speed') speedAfter(); else setTimeout(finish, E.isWon(g) ? 600 : 1100); }
+  if (E.isOver(g)) { if (mode === 'speed') speedAfter(); else finish(E.isWon(g) ? 600 : 1100); }
 }
 $('hint-btn').onclick = () => {
   unlockAudio();
   const l = E.hint(g); if (!l) return;
   A.sfx('hint'); setStage(E.stageFor(g)); renderAll();
   $('g-msg').textContent = `Hint: there's a "${l.toUpperCase()}" in there. It cost a melt.`;
-  if (E.isOver(g)) setTimeout(finish, 600);
+  if (E.isOver(g)) finish(600);
 };
 function renderStats() {
   const rows = [['🎲 Mixed bag', catWins[ALL_ID] || 0], ...CATEGORIES.map(c => [`${c.icon} ${c.name}`, catWins[c.id] || 0]), ['📅 Daily word', catWins.daily || 0]];
@@ -260,17 +250,16 @@ function renderStats() {
     + '<h3>Wins by category</h3>' + rows.map(r => row(String(r[0]), r[1])).join('');
 }
 
-function finish() {
-  const won = E.isWon(g);
-  if (isDaily && mode === 'bot' && dly.doneOn !== dnum()) {
-    dly.doneOn = dnum(); dly.won = won;
-    if (won) { dly.streak = dly.last === dnum() - 1 ? dly.streak + 1 : 1; dly.last = dnum(); } else dly.streak = 0;
-    localStorage.setItem('hangman.daily', JSON.stringify(dly));
-  }
-  A.sfx(won ? 'win' : 'lose');
-  renderAll();
+/** Records the result at once; the card follows after `delay` ms, unless the player has left this round. */
+function finish(delay: number) {
+  const won = E.isWon(g), done = g, daily = isDaily && mode === 'bot';
+  const replay = daily && !S.recordDaily(dly, day, won);
+  if (daily && !replay) S.setItem('hangman.daily', JSON.stringify(dly));
   let title = '', text = '';
-  if (mode === 'bot') {
+  if (replay) {
+    title = won ? 'Saved!' : 'Puddle.'; text = "You've already played this daily, so it doesn't count again." + (won ? '' : ' The word was:');
+    $('end-next').textContent = 'Play a random word';
+  } else if (mode === 'bot') {
     stats.botPlayed++;
     if (won) { const k = isDaily ? 'daily' : catId; catWins[k] = (catWins[k] || 0) + 1; if (hardNow()) extra.hardWins++; saveExtra(); stats.botWon++; streak++; stats.bestStreak = Math.max(stats.bestStreak, streak); title = 'Saved!'; text = `${g.miss} melt${g.miss === 1 ? '' : 's'} · streak ${streak}${streak === stats.bestStreak && streak > 1 ? ' (your best!)' : ''}`; }
     else { streak = 0; title = 'Puddle.'; text = 'The snowman melted. The word was:'; }
@@ -286,7 +275,10 @@ function finish() {
   $('end-title').textContent = title; $('end-text').textContent = text;
   $('end-word').textContent = won && mode === 'bot' ? '' : g.word;
   if (won && mode === 'pass') { $('end-text').textContent += ` · word: ${g.word}`; $('end-word').textContent = ''; }
-  show('end');
+  setTimeout(() => {
+    if (g !== done || $('s-game').hidden) return;
+    A.sfx(won ? 'win' : 'lose'); show('end');
+  }, delay);
 }
 $('end-next').onclick = () => {
   hide('end');
@@ -314,12 +306,12 @@ $('m-bot').onclick = () => {
 $('m-speed').onclick = () => { unlockAudio(); A.sfx('click'); startSpeed(); };
 $('m-stats').onclick = () => { A.sfx('click'); renderStats(); show('stats'); ($('stats-close') as HTMLElement).focus(); };
 $('stats-close').onclick = () => hide('stats');
-$('hard-btn').onclick = () => { hard = !hard; localStorage.setItem('hangman.hard', hard ? '1' : '0'); refreshMenu(); };
+$('hard-btn').onclick = () => { hard = !hard; S.setItem('hangman.hard', hard ? '1' : '0'); refreshMenu(); };
 $('m-daily').onclick = () => {
   unlockAudio(); A.sfx('click');
-  const r = savedRound();
-  if (r?.isDaily) { resumeRound(r); return; }
-  mode = 'bot'; isDaily = true; streak = 0;
+  const r = S.savedDaily(dnum());
+  if (r) { resumeRound(r); return; }
+  mode = 'bot'; isDaily = true; day = dnum(); streak = 0;
   startRound(dailyWord(), '📅 Daily word');
 };
 $('m-pass').onclick = () => { unlockAudio(); A.sfx('click'); mode = 'pass'; pass.setter = 1; pass.scores = [0, 0]; openSetup(); };
@@ -364,7 +356,7 @@ window.addEventListener('keydown', ev => {
 
 // ---------- boot ----------
 go('menu'); setStage(0, true);
-{ const r = savedRound(); if (r) resumeRound(r); }
+{ const r = S.savedRound(dnum()); if (r) resumeRound(r); }
 (window as unknown as Record<string, unknown>).__hm = { get game() { return g; }, peek: () => g.word, press, E };
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
