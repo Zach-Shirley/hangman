@@ -13,7 +13,6 @@ A hangman-style word game where every wrong letter melts the snowman. Six wrong 
 - **vs bot**: pick a category (animals, food, countries, games, movie night, space and science, sports, everyday things, nature, jobs, or a mixed bag) and the bot picks a word. Keep a win streak going. The bot avoids repeating words until a category runs out.
 - **Pass and play**: Player 1 types a secret word or phrase (masked, with a peek toggle) and an optional clue, hands the device over, and Player 2 guesses. Roles swap each round and the score is tracked.
 - **Hint** reveals a letter that's in the word but costs a melt.
-- **Online rooms with friends** are not built yet. The menu shows the button greyed out.
 
 Controls: type on the keyboard or tap the on-screen letters. Esc opens the menu.
 

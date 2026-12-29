@@ -24,7 +24,7 @@ h2 { margin: 0; font-size: 24px; }
 .btn.primary { color: #08213a; background: linear-gradient(180deg, var(--ice2), var(--ice)); box-shadow: 0 8px 24px rgba(127,196,255,.35); }
 .btn.ghost { background: transparent; box-shadow: none; color: var(--muted); }
 .btn.small { padding: 10px 18px; font-size: 14px; border-radius: 999px; }
-.btn.disabled, .btn:disabled { opacity: .4; cursor: default; filter: none; } .btn small { font-weight: 600; opacity: .8; }
+.btn:disabled { opacity: .4; cursor: default; filter: none; } .btn small { font-weight: 600; opacity: .8; }
 .seg { display: flex; gap: 8px; justify-content: center; }
 .chip { flex: 0 1 auto; padding: 9px 16px; border: 1px solid rgba(142,163,200,.3); border-radius: 999px; font: inherit; font-size: 14px; font-weight: 700; color: var(--muted); background: transparent; cursor: pointer; }
 .chip[aria-pressed="true"], .chip.on { color: #08213a; background: var(--ice); border-color: var(--ice); }
