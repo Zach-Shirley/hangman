@@ -18,7 +18,8 @@
         <h1 class="logo">Melt<span>down</span></h1>
         <p class="tag">Guess the word before the snowman melts.</p>
         <div class="stack">
-          <button class="btn primary" id="m-bot" type="button">Play vs the bot</button>
+          <button class="btn primary" id="m-run" type="button">Play</button>
+          <button class="btn" id="m-bot" type="button">One word <small>pick a category</small></button>
           <button class="btn" id="m-speed" type="button">Speed round <small>60 seconds</small></button>
           <button class="btn" id="m-daily" type="button">Daily word</button>
           <button class="btn" id="m-pass" type="button">Pass and play</button>
@@ -27,7 +28,7 @@
         <div class="seg wrap">
           <button class="chip" id="music-btn" type="button" aria-pressed="true">♪ Music</button>
           <button class="chip" id="sfx-btn" type="button" aria-pressed="true">🔊 Sound</button>
-          <button class="chip" id="hard-btn" type="button" aria-pressed="false" title="Bot games: 4 melts, no hints">🔥 Hard mode</button>
+          <button class="chip" id="hard-btn" type="button" aria-pressed="false" title="One word games: 4 melts, no hints">🔥 Hard mode</button>
         </div>
         <p class="records" id="daily-streak"></p>
         <p class="records" id="records"></p>
@@ -62,16 +63,29 @@
         <header class="bar">
           <button class="pill" id="g-menu" type="button" aria-label="Menu">☰</button>
           <div class="cat" id="g-cat"></div>
+          <div class="flakes" id="flakes" hidden></div>
           <div class="melt" id="g-melt" aria-label="Melt level"></div>
         </header>
         <div class="stage" id="stage">
           <div class="sun"></div>
-          <svg id="snow" viewBox="0 -26 300 312" role="img" aria-label="Snowman"></svg>
+          <svg id="snow" viewBox="0 -46 300 332" role="img" aria-label="Snowman"></svg>
+          <div class="pips" id="pips" aria-hidden="true" hidden></div>
         </div>
         <div class="info" id="g-info"></div>
         <div class="word" id="word" aria-live="polite"></div>
         <div class="msg" id="g-msg" aria-live="polite"></div>
+        <div class="cards" id="cards" hidden></div>
         <div class="kb" id="kb"></div>
+        <div class="acts run" id="run-acts" hidden>
+          <button class="btn small" id="r-heal" type="button">Refreeze <small>2 ❄</small></button>
+          <button class="btn small" id="r-letter" type="button">Letter <small>3 ❄</small></button>
+          <button class="btn small say" id="r-say" type="button">Say it <small id="r-say-pay"></small></button>
+        </div>
+        <div class="acts run" id="say-acts" hidden>
+          <button class="btn small" id="say-no" type="button">Cancel</button>
+          <button class="btn small" id="say-back" type="button" aria-label="Delete last letter">⌫</button>
+          <button class="btn small say" id="say-go" type="button">Check</button>
+        </div>
         <div class="acts">
           <button class="btn small" id="hint-btn" type="button">💡 Hint <small>(costs a melt)</small></button>
         </div>
@@ -83,10 +97,12 @@
         <h2>How to play</h2>
         <ul class="how">
           <li>A secret word is hidden. Guess letters one at a time.</li>
-          <li>A right letter fills in every spot it belongs. A wrong one <b>melts the snowman</b>. Six wrong guesses and he's a puddle (four in Hard mode).</li>
-          <li><b>vs bot</b>: pick a category and the bot picks the word. Keep a win streak going.</li>
+          <li>A right letter fills in every spot it belongs. A wrong one <b>melts the snowman</b>. In One word, six wrong guesses make a puddle (four in Hard mode).</li>
+          <li><b>Play</b>: one snowman, ten words. His melts carry over. Saved words pay snowflakes ❄: spend them to <b>refreeze</b> him or see a <b>letter</b>.</li>
+          <li><b>Say it</b>: know the word already? Say it early for extra snowflakes. Wrong costs two melts.</li>
+          <li><b>One word</b>: pick a category and keep a win streak going.</li>
           <li><b>Pass and play</b>: one of you types a secret word, then hands the device over. Swap after every round.</li>
-          <li>Type on your keyboard or tap the letters. <b>Hint</b> reveals a letter but costs a melt.</li>
+          <li>Type on your keyboard or tap the letters. In One word, <b>Hint</b> shows a letter but costs a melt.</li>
           <li><b>Speed round</b>: 60 seconds, solve as many words as you can.</li>
           <li>Esc opens the menu.</li>
         </ul>

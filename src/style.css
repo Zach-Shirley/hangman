@@ -105,3 +105,46 @@ h2 { margin: 0; font-size: 24px; }
 #end .panel { animation: rise .28s ease-out; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #end .panel { animation: none; } }
+
+/* winter run */
+[hidden] { display: none !important; }
+.flakes { flex: none; padding: 7px 12px; border-radius: 999px; font-weight: 900; color: #08213a; background: linear-gradient(180deg, #fff, var(--ice2)); }
+.pips { position: absolute; left: 0; right: 0; top: 10px; display: flex; justify-content: center; gap: 6px; }
+.pips i { width: 11px; height: 11px; border-radius: 50%; background: rgba(142,163,200,.28); transition: background .4s; }
+.pips i.on { background: #ffe7a8; box-shadow: 0 0 8px #ffb36b; }
+.pips i.now { outline: 2px solid var(--ice2); outline-offset: 1px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: auto 0; }
+.card { min-width: 0; min-height: 190px; padding: 12px 6px; border-radius: 22px; border: 2px solid var(--tier); font: inherit; color: var(--ink); cursor: pointer; background: linear-gradient(170deg, var(--panel2), var(--panel)); display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform .12s, filter .12s; }
+.card:hover { transform: translateY(-4px); filter: brightness(1.15); } .card:active { transform: scale(.97); }
+.card.t0 { --tier: #4fb893; } .card.t1 { --tier: #e0a052; } .card.t2 { --tier: #e0596f; }
+.card em { font-style: normal; font-weight: 800; font-size: 13px; color: var(--tier); filter: brightness(1.25); }
+.card i { font-style: normal; font-size: 30px; line-height: 1.1; } .card b { font-size: 14.5px; line-height: 1.15; }
+.card strong { margin-top: auto; font-size: 18px; color: var(--ice2); }
+.shape { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 8px; padding: 4px 0; }
+.shape span { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; } .shape u { width: 7px; height: 9px; border-radius: 2px; background: var(--ice); opacity: .75; }
+.acts.run { gap: 8px; } .acts.run .btn { flex: 1 1 0; max-width: 170px; padding: 8px 6px; white-space: nowrap; }
+.btn.say:not(:disabled) { color: #3a1e05; background: linear-gradient(180deg, #ffe0b8, var(--warm)); }
+.slot.try { color: #ffe0b8; border-color: var(--warm); } .slot.at { background: rgba(255,179,107,.2); border-radius: 8px 8px 0 0; }
+/* a phone held sideways: snowman on the left, word and letters on the right, so the last row of letters fits */
+@media (orientation: landscape) and (max-height: 500px) {
+  #app:has(#s-game:not([hidden])) { max-width: 860px; }
+  .screen.game { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); grid-template-rows: auto auto auto 1fr auto; gap: 4px 14px; }
+  .screen.game[hidden] { display: none; }
+  .screen.game > * { grid-column: 2; }
+  .screen.game > .bar { grid-column: 1 / -1; grid-row: 1; }
+  .screen.game > .stage { grid-column: 1; grid-row: 2 / 6; max-height: none; min-height: 0; }
+  .screen.game > .info { grid-column: 1; grid-row: 2; z-index: 2; align-self: end; grid-row: 5; padding-bottom: 6px; pointer-events: none; }
+  .screen.game > .word { grid-row: 2; min-height: 38px; } .screen.game > .msg { grid-row: 3; }
+  .screen.game > .kb, .screen.game > .cards { grid-row: 4; align-self: center; margin: 0; } .screen.game > .acts { grid-row: 5; padding-top: 2px; }
+  .screen.game .slot { width: 26px; height: 32px; font-size: 20px; } .screen.game .key { height: 42px; max-width: none; } .screen.game .kb { gap: 5px; }
+  .screen.game .cards { grid-row: 2 / 6; } .screen.game .cards:not([hidden]) { align-self: center; } .card { min-height: 0; height: 190px; }
+  .screen.game:has(.cards:not([hidden])) > .msg { grid-row: 2; } .screen.game:has(.cards:not([hidden])) > .cards { grid-row: 3 / 6; }
+}
+.screen { justify-content: flex-start; } /* the auto margins centre it; this way a short window can still scroll to the title */
+@media (orientation: landscape) and (max-height: 500px) {
+  #s-menu { gap: 6px; } #s-menu .stack { grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; } #s-menu .stack .btn { padding: 11px 12px; } #s-menu .primary { grid-column: 1 / -1; } #s-menu .stack .seg .btn { padding: 8px; }
+  .screen.game > .info { color: var(--ink); }
+}
+.flakes, .cat { white-space: nowrap; }
+.btn.warn { animation: warn 1s ease-in-out infinite; } @keyframes warn { 50% { box-shadow: 0 0 0 3px var(--ice), 0 0 18px var(--ice); } }
+@media (prefers-reduced-motion: reduce) { .btn.warn { animation: none; box-shadow: 0 0 0 3px var(--ice); } }

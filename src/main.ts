@@ -3,12 +3,13 @@ import * as E from './engine';
 import { CATEGORIES, ALL_ID } from './words';
 import * as A from './audio';
 import * as S from './save';
+import * as R from './run';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const screens = ['menu', 'cats', 'setup', 'pass', 'game'];
 function go(name: string) {
   for (const s of screens) $('s-' + s).hidden = s !== name;
-  if (name !== 'game') stopSpeed();
+  if (name !== 'game') { stopSpeed(); saying = null; }
   if (name === 'menu') refreshMenu();
 }
 
@@ -21,13 +22,15 @@ function refreshMenu() {
   $('music-btn').setAttribute('aria-pressed', String(p.music)); $('sfx-btn').setAttribute('aria-pressed', String(p.sfx));
   const db = $('m-daily'); db.textContent = dly.doneOn === dnum() ? (dly.won ? 'Daily word ✓' : 'Daily word (played)') : 'Daily word';
   $('daily-streak').textContent = dly.streak && dailyLive() ? 'Daily streak: ' + dly.streak + ' day' + (dly.streak > 1 ? 's' : '') : '';
+  const saved = R.readRun(S.getItem(RUN));
+  $('m-run').innerHTML = saved ? `Carry on <small>word ${saved.saved + 1}</small>` : `Play <small>save ${R.GOAL} words</small>`;
   $('hard-btn').setAttribute('aria-pressed', String(hard));
-  $('records').innerHTML = stats.botPlayed ? `vs bot: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : 'No games yet. Pick a mode!';
+  $('records').textContent = [extra.runBest ? `Best winter: ${extra.runBest} word${extra.runBest > 1 ? 's' : ''}` : '', stats.botPlayed ? `vs bot: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : ''].filter(Boolean).join(' · ');
 }
 
 // ---------- per-category wins, hard mode, speed best (extra keys; the old ones are untouched) ----------
 const catWins: Record<string, number> = S.readJson('hangman.catwins', {});
-const extra = S.readJson('hangman.extra', { hardWins: 0, speedBest: 0, speedRuns: 0 });
+const extra = S.readJson('hangman.extra', { hardWins: 0, speedBest: 0, speedRuns: 0, runBest: 0, runs: 0, runWins: 0 });
 const saveExtra = () => { S.setItem('hangman.catwins', JSON.stringify(catWins)); S.setItem('hangman.extra', JSON.stringify(extra)); };
 let hard = S.getItem('hangman.hard') === '1';
 
@@ -69,14 +72,15 @@ function snowSvg(p: P, stage: number): string {
     <g opacity="${face}"><circle cx="128" cy="${GY - 4}" r="3.6" fill="#101a2e"/><circle cx="176" cy="${GY - 3}" r="3.6" fill="#101a2e"/><circle cx="152" cy="${GY - 1}" r="3" fill="#101a2e"/></g>
     <g opacity="${vis}"><path d="M${cx - hrx * .9} ${hBot - 3} Q${cx} ${hBot + 8} ${cx + hrx * .9} ${hBot - 3}" stroke="#e0457b" stroke-width="${9 * Math.max(.5, sh)}" fill="none" stroke-linecap="round"/><path d="M${cx + hrx * .55} ${hBot + 3} l6 ${22 * sm} l10 -3 l-3 -${22 * sm}z" fill="#e0457b"/></g>
     <g transform="translate(${noseX} ${noseY}) rotate(${noseR})"><path d="M0 -3 L${24 * (1 - nose * .15)} 1 L0 5 Z" fill="#ff8a3d"/></g>
-    <g transform="translate(${hatX} ${hatY}) rotate(${hatR})"><rect x="-26" y="-6" width="52" height="9" rx="4.5" fill="#1b2442"/><rect x="-17" y="-34" width="34" height="30" rx="6" fill="#1b2442"/><rect x="-17" y="-14" width="34" height="7" fill="#e0457b"/></g>
+    <g transform="translate(${hatX} ${hatY}) rotate(${hatR})"><rect x="-26" y="-6" width="52" height="9" rx="4.5" fill="#3d4b80"/><rect x="-17" y="-34" width="34" height="30" rx="6" fill="#3d4b80"/><rect x="-17" y="-14" width="34" height="7" fill="#e0457b"/></g>
     ${drops}`;
 }
 const snowEl = $('snow') as unknown as SVGSVGElement;
 function drawSnow() { snowEl.innerHTML = snowSvg(cur, stageNow); }
 let stageNow = 0;
+/** `n` may fall between two stages when only the snowman's size differs between them. */
 function setStage(n: number, instant = false) {
-  stageNow = n; target = STAGES[n];
+  const lo = Math.floor(n); stageNow = Math.round(n); target = n === lo ? STAGES[n] : STAGES[lo].map((v, i) => L(v, STAGES[lo + 1][i], n - lo));
   $('stage').style.setProperty('--heat', String(n / 6));
   if (instant) { cur = target.slice(); drawSnow(); return; }
   cancelAnimationFrame(anim);
@@ -90,7 +94,7 @@ function setStage(n: number, instant = false) {
 }
 
 // ---------- game ----------
-type Mode = 'bot' | 'pass' | 'speed';
+type Mode = 'bot' | 'pass' | 'speed' | 'run';
 let mode: Mode = 'bot';
 let g: E.Game = E.newGame('snowman');
 let catId = ALL_ID, clue = '';
@@ -134,7 +138,7 @@ function startRound(word: string, label: string, clueText = '') {
   clue = clueText;
   ($('hint-btn').parentElement as HTMLElement).hidden = g.noHints;
   $('g-cat').textContent = label;
-  go('game'); hide('end');
+  runUi(false); go('game'); hide('end');
   setStage(0, true);
   renderAll();
   $('g-msg').textContent = '';
@@ -142,11 +146,13 @@ function startRound(word: string, label: string, clueText = '') {
 function renderAll() {
   const w = $('word'); w.innerHTML = '';
   let grp: HTMLElement | null = null;
+  let gapNo = 0;
   E.mask(g, E.isLost(g)).forEach((c, i) => {
     if (c !== ' ' && !grp) { grp = document.createElement('span'); grp.className = 'wg'; w.appendChild(grp); }
     const s = document.createElement('span');
     s.className = 'slot' + (c === ' ' ? ' gap' : '') + (E.isLost(g) && !g.guessed.includes(g.word[i]) && c !== ' ' ? ' lost' : '');
     s.textContent = c === '_' ? '' : c === ' ' ? '' : c;
+    if (c === '_' && saying !== null) { s.textContent = saying[gapNo] || ''; s.classList.add('try'); if (gapNo === saying.length) s.classList.add('at'); gapNo++; }
     (c === ' ' ? w : grp!).appendChild(s);
     if (c === ' ') grp = null;
   });
@@ -159,22 +165,26 @@ function renderAll() {
   for (let i = 0; i < g.max; i++) { const d = document.createElement('i'); if (i < g.miss) d.className = 'gone'; m.appendChild(d); }
   infoText();
   ($('hint-btn') as HTMLButtonElement).disabled = g.noHints || E.isOver(g) || g.miss >= g.max - 1;
+  if (mode === 'run') runTools();
   saveRound();
 }
 // ---------- the round in progress survives a reload (bot and daily games) ----------
 function saveRound() {
+  if (mode === 'run') { saveRun(); return; }
   if (mode === 'bot') S.saveRound({ g, catId, isDaily, streak, day, label: $('g-cat').textContent || '' }, E.isOver(g));
+  if (mode === 'bot') S.setItem(LAST, 'bot');
 }
 function resumeRound(r: S.Round) {
   mode = 'bot'; catId = r.catId; isDaily = r.isDaily; day = r.day; streak = r.streak; g = r.g; clue = '';
   ($('hint-btn').parentElement as HTMLElement).hidden = g.noHints;
   $('g-cat').textContent = r.label;
-  go('game'); hide('end');
+  runUi(false); go('game'); hide('end');
   setStage(E.stageFor(g), true);
   renderAll();
   $('g-msg').textContent = '';
 }
 function infoText() {
+  if (mode === 'run') { const c = CATEGORIES.find(x => x.id === run?.card?.cat); $('g-info').textContent = (c ? `${c.icon} ${c.name} · ` : '') + `${g.max - g.miss} melts left`; return; }
   const melts = `${g.max - g.miss} melts left` + (g.max < E.MAX_MISS && mode === 'bot' ? ' · Hard' : '');
   $('g-info').textContent = mode === 'speed' ? `⏱ ${speed.left}s · solved ${speed.score} · ${melts}` : (clue ? `Clue: ${clue} · ` : '') + melts;
   $('g-info').classList.toggle('timer-low', mode === 'speed' && speed.left <= 10);
@@ -224,6 +234,7 @@ function endSpeed() {
 }
 
 function press(ch: string) {
+  if (saying !== null) { sayKey(ch); return; }
   if (mode === 'speed' && !speed.on) return;
   const r = E.guess(g, ch);
   if (r === 'ignored') return;
@@ -232,7 +243,8 @@ function press(ch: string) {
     // pop the newly revealed slots
     renderAll();
     [...$('word').children].forEach((el, i) => { if (g.word[i] === ch) { el.classList.add('pop'); } });
-  } else { A.sfx('miss'); setStage(E.stageFor(g)); renderAll(); if (g.miss >= 2) setTimeout(() => A.sfx('drip'), 350); }
+  } else { A.sfx('miss'); setStage(mode === 'run' ? RUN_STAGE[g.miss] : E.stageFor(g)); renderAll(); if (g.miss >= 2) setTimeout(() => A.sfx('drip'), 350); }
+  if (mode === 'run') { if (E.isOver(g)) runAfter(0); return; }
   if (E.isWon(g) && mode !== 'speed') burst();
   if (E.isOver(g)) { if (mode === 'speed') speedAfter(); else finish(E.isWon(g) ? 600 : 1100); }
 }
@@ -246,9 +258,139 @@ $('hint-btn').onclick = () => {
 function renderStats() {
   const rows = [['🎲 Mixed bag', catWins[ALL_ID] || 0], ...CATEGORIES.map(c => [`${c.icon} ${c.name}`, catWins[c.id] || 0]), ['📅 Daily word', catWins.daily || 0]];
   const row = (a: string, b: string | number) => `<div class="sr"><span>${a}</span><b>${b}</b></div>`;
-  $('stats-body').innerHTML = '<h3>Overall</h3>' + row('vs bot saved / played', `${stats.botWon} / ${stats.botPlayed}`) + row('Best streak', stats.bestStreak) + row('Hard mode wins', extra.hardWins) + row('Speed round best', extra.speedBest)
+  $('stats-body').innerHTML = '<h3>Overall</h3>' + row('vs bot saved / played', `${stats.botWon} / ${stats.botPlayed}`) + row('Best streak', stats.bestStreak) + row('Hard mode wins', extra.hardWins) + row('Speed round best', extra.speedBest) + row('Best winter run', extra.runBest ? `${extra.runBest} words` : 0) + row('Winters survived', extra.runWins)
     + '<h3>Wins by category</h3>' + rows.map(r => row(String(r[0]), r[1])).join('');
 }
+
+// ---------- winter run: one snowman, ten words, three cards to choose from each time ----------
+const RUN = 'hangman.run', LAST = 'hangman.last';
+// Which art stage to show for each melt of a run (it has 8, the art has 7 stages).
+const RUN_STAGE = [0, 1, 2, 2.5, 3, 3.5, 4, 5, 6];
+let run: R.Run | null = null;
+let saying: string | null = null; // the letters typed so far while saying the whole word
+const seenWords = (): string[] => { try { const a = JSON.parse(S.getItem(recentKey(ALL_ID)) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+function saveRun() { if (run && !(run.g && E.isOver(run.g))) { S.setItem(RUN, JSON.stringify(run)); S.setItem(LAST, 'run'); } }
+/** Shows the parts of the game screen that only a run uses. */
+function runUi(on: boolean, choosing = false) {
+  saying = null;
+  $('flakes').hidden = $('pips').hidden = !on;
+  $('cards').hidden = !choosing;
+  $('word').hidden = $('kb').hidden = choosing;
+  $('run-acts').hidden = !on || choosing; $('say-acts').hidden = true;
+  if (on) ($('hint-btn').parentElement as HTMLElement).hidden = true;
+}
+function startRun() { mode = 'run'; isDaily = false; run = R.newRun(seenWords()); showCards('Pick a word. Harder ones pay more snowflakes.'); }
+function openRun() {
+  mode = 'run'; isDaily = false; run = R.readRun(S.getItem(RUN));
+  if (!run) startRun(); else if (run.g) showWord(); else showCards();
+}
+function runTop() {
+  const r = run!;
+  $('g-cat').textContent = `Word ${r.saved + 1}` + (r.saved < R.GOAL ? `/${R.GOAL}` : '');
+  $('flakes').textContent = `❄ ${r.flakes}`; $('flakes').setAttribute('aria-label', `${r.flakes} snowflakes`);
+  $('pips').innerHTML = Array.from({ length: R.GOAL }, (_, i) => `<i class="${i < r.saved ? 'on' : i === r.saved ? 'now' : ''}"></i>`).join('');
+}
+function melts(miss: number, max: number) { $('g-melt').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < miss ? 'gone' : ''}"></i>`).join(''); }
+const TIER = ['Easy', 'Medium', 'Hard'];
+function showCards(text = '') {
+  const r = run!;
+  runUi(true, true); go('game'); hide('end'); runTop(); melts(r.miss, R.RUN_MISS); setStage(RUN_STAGE[r.miss]);
+  $('g-info').textContent = `${R.RUN_MISS - r.miss} melts left`; $('g-info').classList.remove('timer-low');
+  $('g-msg').textContent = text || 'Pick your next word.';
+  const box = $('cards'); box.innerHTML = '';
+  r.offer.forEach((c, i) => {
+    const cat = CATEGORIES.find(x => x.id === c.cat)!, b = document.createElement('button');
+    b.type = 'button'; b.className = 'card t' + c.tier;
+    b.setAttribute('aria-label', `${cat.name}, ${TIER[c.tier]}, ${c.word.split(' ').map(w => w.length).join(' and ')} letters, pays ${R.PAY[c.tier]} snowflakes`);
+    b.innerHTML = `<em>${TIER[c.tier]}</em><i>${cat.icon}</i><b>${cat.name}</b><span class="shape">${c.word.split(' ').map(w => `<span>${'<u></u>'.repeat(w.length)}</span>`).join('')}</span><strong>+${R.PAY[c.tier]} ❄</strong>`;
+    b.onclick = () => pickCard(i);
+    box.appendChild(b);
+  });
+  saveRun();
+}
+function pickCard(i: number) {
+  if (!run || run.g || !run.offer[i]) return;
+  A.sfx('click'); R.take(run, i);
+  S.setItem(recentKey(ALL_ID), JSON.stringify([...new Set([...seenWords(), run.card!.word])]));
+  showWord();
+}
+function showWord() {
+  const r = run!;
+  g = r.g!; clue = '';
+  runUi(true); go('game'); hide('end'); runTop();
+  setStage(RUN_STAGE[g.miss]); renderAll();
+  $('g-msg').textContent = '';
+}
+function runTools() {
+  const r = run!, on = saying !== null;
+  runTop();
+  $('run-acts').hidden = on; $('say-acts').hidden = !on;
+  ($('r-heal') as HTMLButtonElement).disabled = !R.canHeal(r);
+  $('r-heal').classList.toggle('warn', R.canHeal(r) && g.max - g.miss <= 2);
+  ($('r-letter') as HTMLButtonElement).disabled = !R.canLetter(r);
+  ($('r-say') as HTMLButtonElement).disabled = E.isOver(g);
+  $('r-say-pay').textContent = `+${R.sayBonus(g)} ❄`;
+  if (on) ($('say-go') as HTMLButtonElement).disabled = saying!.length < gaps();
+}
+const gaps = () => E.mask(g).filter(c => c === '_').length;
+function sayKey(ch: string) {
+  ch = ch.toLowerCase();
+  if (saying === null || saying.length >= gaps() || g.guessed.includes(ch)) return;
+  saying += ch; A.sfx('click'); renderAll();
+}
+function sayStart() {
+  if (mode !== 'run' || saying !== null || E.isOver(g)) return;
+  A.sfx('click'); saying = ''; renderAll();
+  $('g-msg').textContent = `Fill in the gaps. Right: +${R.sayBonus(g)} ❄. Wrong: ${R.WRONG_SAY} melts.`;
+}
+function sayStop() { saying = null; renderAll(); $('g-msg').textContent = ''; }
+function sayBack() { if (saying) { saying = saying.slice(0, -1); renderAll(); } }
+function sayGo() {
+  if (!run || saying === null || saying.length < gaps()) return;
+  let i = 0; const typed = saying, text = E.mask(g).map(c => (c === '_' ? typed[i++] : c)).join('');
+  saying = null;
+  const bonus = R.say(run, text);
+  if (bonus === null) { A.sfx('miss'); setStage(RUN_STAGE[g.miss]); $('g-msg').textContent = `Not "${text.toUpperCase()}". That cost ${R.WRONG_SAY} melts.`; }
+  renderAll();
+  if (E.isOver(g)) runAfter(bonus || 0);
+}
+/** A word of the run is over: bank it and deal again, or end the run. */
+function runAfter(bonus: number) {
+  const r = run!, done = g;
+  if (E.isLost(g)) {
+    S.removeItem(RUN); run = null;
+    extra.runs++; const best = r.saved > extra.runBest; if (best) extra.runBest = r.saved; saveExtra();
+    $('end-title').textContent = 'Puddle.';
+    $('end-text').textContent = `You saved ${r.saved} word${r.saved === 1 ? '' : 's'}${best ? ', your best!' : `. Best: ${extra.runBest}.`} This one was:`;
+    $('end-word').textContent = g.word; $('end-next').textContent = 'New snowman';
+    setTimeout(() => { if (g === done && mode === 'run' && !$('s-game').hidden) { A.sfx('lose'); show('end'); } }, 1100);
+    return;
+  }
+  const before = g.miss, had = r.won, pay = R.bank(r, seenWords()), back = before - r.miss;
+  A.sfx('win'); burst(r.won && !had);
+  if (r.saved > extra.runBest) extra.runBest = r.saved;
+  if (r.won && !had) extra.runWins++;
+  saveExtra(); saveRun();
+  $('flakes').textContent = `❄ ${r.flakes}`;
+  $('g-msg').textContent = `Saved! +${pay} ❄` + (bonus ? ` and +${bonus} ❄ for saying it early` : '');
+  const night = back > 0 ? `A cold night: ${back} melt${back > 1 ? 's' : ''} froze back.` : back < 0 ? `A hot day: the sun melted him ${back < -1 ? -back + ' times' : 'once'}.` : R.night(r.saved) === 0 ? 'A mild night: nothing froze back.' : '';
+  setTimeout(() => {
+    if (g !== done || mode !== 'run' || $('s-game').hidden) return;
+    showCards(night);
+    if (r.won && !had) {
+      $('end-title').textContent = 'He made it through winter!';
+      $('end-text').textContent = `${r.saved} words saved. It only gets hotter from here. How far can he go?`;
+      $('end-word').textContent = ''; $('end-next').textContent = 'Keep going'; show('end');
+    }
+  }, 1300);
+}
+$('m-run').onclick = () => { unlockAudio(); A.sfx('click'); openRun(); };
+$('r-heal').onclick = () => { if (run && R.heal(run)) { A.sfx('hint'); setStage(RUN_STAGE[g.miss]); renderAll(); } };
+$('r-letter').onclick = () => {
+  const l = run && R.letter(run); if (!l) return;
+  A.sfx('hint'); renderAll(); if (E.isOver(g)) runAfter(0);
+};
+$('r-say').onclick = sayStart; $('say-no').onclick = sayStop; $('say-back').onclick = sayBack; $('say-go').onclick = sayGo;
 
 /** Records the result at once; the card follows after `delay` ms, unless the player has left this round. */
 function finish(delay: number) {
@@ -282,7 +424,7 @@ function finish(delay: number) {
 }
 $('end-next').onclick = () => {
   hide('end');
-  if (mode === 'speed') startSpeed(); else if (mode === 'bot') { isDaily = false; nextBot(); } else { pass.setter = 3 - pass.setter; openSetup(); }
+  if (mode === 'run') { if (run) showCards(); else startRun(); } else if (mode === 'speed') startSpeed(); else if (mode === 'bot') { isDaily = false; nextBot(); } else { pass.setter = 3 - pass.setter; openSetup(); }
 };
 $('end-menu').onclick = () => { hide('end'); go('menu'); };
 
@@ -349,15 +491,21 @@ function unlockAudio() { if (audioOn) return; audioOn = true; A.unlock(); }
 window.addEventListener('pointerdown', unlockAudio, { once: true });
 window.addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (ev.key === 'Escape') { if (!$('how').hidden) hide('how'); else if (!$('stats').hidden) hide('stats'); else if (!$('end').hidden) { hide('end'); go('menu'); } else go($('s-menu').hidden ? 'menu' : 'menu'); return; }
+  if (ev.key === 'Escape') { if (saying !== null) sayStop(); else if (!$('how').hidden) hide('how'); else if (!$('stats').hidden) hide('stats'); else if (!$('end').hidden) { hide('end'); go('menu'); } else go($('s-menu').hidden ? 'menu' : 'menu'); return; }
   if ($('s-game').hidden || !$('end').hidden || !$('how').hidden || !$('stats').hidden) return;
+  if (mode === 'run') {
+    if (run && !run.g && /^[1-3]$/.test(ev.key)) { pickCard(+ev.key - 1); return; }
+    if (!$('cards').hidden) return;
+    if (ev.key === 'Backspace') { ev.preventDefault(); sayBack(); return; }
+    if (ev.key === 'Enter' && !document.activeElement?.matches('.acts button:focus-visible, .pill:focus-visible')) { ev.preventDefault(); if (saying === null) sayStart(); else sayGo(); return; }
+  }
   if (/^[a-zA-Z]$/.test(ev.key)) { unlockAudio(); press(ev.key); }
 });
 
 // ---------- boot ----------
 go('menu'); setStage(0, true);
-{ const r = S.savedRound(dnum()); if (r) resumeRound(r); }
-(window as unknown as Record<string, unknown>).__hm = { get game() { return g; }, peek: () => g.word, press, E };
+{ const r = S.savedRound(dnum()); if (S.getItem(LAST) === 'run' && R.readRun(S.getItem(RUN))) openRun(); else if (r) resumeRound(r); }
+(window as unknown as Record<string, unknown>).__hm = { get game() { return g; }, get run() { return run; }, peek: () => g.word, press, E };
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
 }
