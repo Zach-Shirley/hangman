@@ -25,7 +25,7 @@ function refreshMenu() {
   const saved = R.readRun(S.getItem(RUN));
   $('m-run').innerHTML = saved ? `Carry on <small>word ${saved.saved + 1}</small>` : `Play <small>save ${R.GOAL} words</small>`;
   $('hard-btn').setAttribute('aria-pressed', String(hard));
-  $('records').textContent = [extra.runBest ? `Best winter: ${extra.runBest} word${extra.runBest > 1 ? 's' : ''}` : '', stats.botPlayed ? `vs bot: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : ''].filter(Boolean).join(' · ');
+  $('records').textContent = [extra.runBest ? `Best winter: ${extra.runBest} word${extra.runBest > 1 ? 's' : ''}` : '', stats.botPlayed ? `One word: ${stats.botWon}/${stats.botPlayed} saved · best streak ${stats.bestStreak}` : ''].filter(Boolean).join(' · ');
 }
 
 // ---------- per-category wins, hard mode, speed best (extra keys; the old ones are untouched) ----------
@@ -258,7 +258,7 @@ $('hint-btn').onclick = () => {
 function renderStats() {
   const rows = [['🎲 Mixed bag', catWins[ALL_ID] || 0], ...CATEGORIES.map(c => [`${c.icon} ${c.name}`, catWins[c.id] || 0]), ['📅 Daily word', catWins.daily || 0]];
   const row = (a: string, b: string | number) => `<div class="sr"><span>${a}</span><b>${b}</b></div>`;
-  $('stats-body').innerHTML = '<h3>Overall</h3>' + row('vs bot saved / played', `${stats.botWon} / ${stats.botPlayed}`) + row('Best streak', stats.bestStreak) + row('Hard mode wins', extra.hardWins) + row('Speed round best', extra.speedBest) + row('Best winter run', extra.runBest ? `${extra.runBest} words` : 0) + row('Winters survived', extra.runWins)
+  $('stats-body').innerHTML = '<h3>Overall</h3>' + row('One word saved / played', `${stats.botWon} / ${stats.botPlayed}`) + row('Best streak', stats.bestStreak) + row('Hard mode wins', extra.hardWins) + row('Speed round best', extra.speedBest) + row('Best winter run', extra.runBest ? `${extra.runBest} words` : 0) + row('Winters survived', extra.runWins)
     + '<h3>Wins by category</h3>' + rows.map(r => row(String(r[0]), r[1])).join('');
 }
 
